@@ -1,6 +1,23 @@
-import React, { useState } from "react";
-import { hiringTrendsByCity, hiringTrendsByIndustry } from "@/lib/mock-data";
-import { LineChart, Line, BarChart, Bar, AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
+import React, { useEffect, useState } from "react";
+import { API_BASE_URL } from "@/lib/api";
+import {
+  LineChart,
+  Line,
+  BarChart,
+  Bar,
+  AreaChart,
+  Area,
+  PieChart,
+  Pie,
+  Cell,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+  ResponsiveContainer,
+  TooltipProps,
+} from "recharts";
 import { Button } from "@/components/ui/button";
 import { motion } from "framer-motion";
 
@@ -9,114 +26,216 @@ const COLORS = [
   "hsl(38, 92%, 50%)", "hsl(0, 84%, 60%)", "hsl(190, 90%, 50%)",
 ];
 
-const chartTypes = ["Line", "Bar", "Area", "Pie"] as const;
-const timeFilters = ["7 days", "30 days", "90 days", "1 year"] as const;
-const viewModes = ["By City", "By Industry"] as const;
+const viewModes = ["By City", "By Category"] as const;
+
+type CityDatum = { city: string; count: number };
+type CategoryDatum = { jobCategory: string; count: number };
 
 const HiringTrendsTab: React.FC = () => {
-  const [chartType, setChartType] = useState<typeof chartTypes[number]>("Line");
-  const [timeFilter, setTimeFilter] = useState<typeof timeFilters[number]>("1 year");
+  const [cities, setCities] = useState<CityDatum[]>([]);
+  const [categories, setCategories] = useState<CategoryDatum[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<typeof viewModes[number]>("By City");
 
-  const data = viewMode === "By City" ? hiringTrendsByCity : hiringTrendsByIndustry;
-  const keys = Object.keys(data[0]).filter((k) => k !== "month");
+  useEffect(() => {
+    const load = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const [cityRes, catRes] = await Promise.all([
+          fetch(`${API_BASE_URL}/api/analytics/jobs-by-city`),
+          fetch(`${API_BASE_URL}/api/analytics/jobs-by-category`),
+        ]);
 
-  const getFilteredData = () => {
-    const map: Record<string, number> = { "7 days": 1, "30 days": 3, "90 days": 6, "1 year": 12 };
-    return data.slice(-map[timeFilter]);
-  };
+        const [cityDataRaw, catDataRaw] = await Promise.all([
+          cityRes.json().catch(() => []),
+          catRes.json().catch(() => []),
+        ]);
 
-  const filteredData = getFilteredData();
+        if (!cityRes.ok) {
+          throw new Error(cityDataRaw?.message || "Failed to load jobs by city");
+        }
+        if (!catRes.ok) {
+          throw new Error(catDataRaw?.message || "Failed to load jobs by category");
+        }
 
-  const pieData = keys.map((key, i) => ({
-    name: key,
-    value: filteredData.reduce((sum, d) => sum + (Number((d as Record<string, unknown>)[key]) || 0), 0),
-    fill: COLORS[i % COLORS.length],
-  }));
+        const parsedCities: CityDatum[] = Array.isArray(cityDataRaw)
+          ? cityDataRaw
+              .filter((d) => d && typeof d.city === "string" && typeof d.count === "number")
+              .map((d) => ({ city: d.city, count: d.count }))
+          : [];
+        const parsedCategories: CategoryDatum[] = Array.isArray(catDataRaw)
+          ? catDataRaw
+              .filter(
+                (d) =>
+                  d &&
+                  (typeof d.jobCategory === "string" || typeof d.category === "string") &&
+                  typeof d.count === "number"
+              )
+              .map((d) => ({
+                jobCategory: d.jobCategory || d.category,
+                count: d.count,
+              }))
+          : [];
 
-  const renderChart = () => {
-    const commonProps = { data: filteredData };
+        parsedCities.sort((a, b) => b.count - a.count);
+        parsedCategories.sort((a, b) => b.count - a.count);
 
-    if (chartType === "Pie") {
-      return (
-        <ResponsiveContainer width="100%" height={400}>
-          <PieChart>
-            <Pie data={pieData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={150} label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}>
-              {pieData.map((entry, i) => <Cell key={i} fill={entry.fill} />)}
-            </Pie>
-            <Tooltip />
-            <Legend />
-          </PieChart>
-        </ResponsiveContainer>
-      );
-    }
+        setCities(parsedCities);
+        setCategories(parsedCategories);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Failed to load hiring analytics";
+        setError(msg);
+      } finally {
+        setLoading(false);
+      }
+    };
 
-    const ChartComponent = chartType === "Bar" ? BarChart : chartType === "Area" ? AreaChart : LineChart;
+    load();
+  }, []);
+
+  const totalJobs =
+    categories.reduce((sum, c) => sum + c.count, 0) ||
+    cities.reduce((sum, c) => sum + c.count, 0);
+  const activeCities = cities.length;
+  const topCategory = categories[0]?.jobCategory || "—";
+  const cityChartWidth = Math.max(cities.length * 100, 600);
+
+  const renderCityTooltip = ({ active, payload }: TooltipProps<number, string>) => {
+    if (!active || !payload || !payload.length) return null;
+
+    const datum = payload[0].payload as CityDatum;
 
     return (
-      <ResponsiveContainer width="100%" height={400}>
-        <ChartComponent {...commonProps}>
-          <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-          <XAxis dataKey="month" stroke="hsl(var(--muted-foreground))" fontSize={12} />
-          <YAxis stroke="hsl(var(--muted-foreground))" fontSize={12} />
-          <Tooltip contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", color: "hsl(var(--foreground))" }} />
-          <Legend />
-          {keys.map((key, i) => {
-            const color = COLORS[i % COLORS.length];
-            if (chartType === "Bar") return <Bar key={key} dataKey={key} fill={color} radius={[4, 4, 0, 0]} />;
-            if (chartType === "Area") return <Area key={key} type="monotone" dataKey={key} stroke={color} fill={color} fillOpacity={0.1} />;
-            return <Line key={key} type="monotone" dataKey={key} stroke={color} strokeWidth={2} dot={false} />;
-          })}
-        </ChartComponent>
-      </ResponsiveContainer>
+      <div
+        style={{
+          background: "hsl(var(--card))",
+          border: "1px solid hsl(var(--border))",
+          borderRadius: 8,
+          padding: "8px 12px",
+          color: "hsl(var(--foreground))",
+        }}
+      >
+        <div>{`City: ${datum.city}`}</div>
+        <div>{`Jobs: ${datum.count}`}</div>
+      </div>
     );
   };
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4">
-      {/* Controls */}
-      <div className="flex flex-wrap gap-3 items-center justify-between">
-        <div className="flex flex-wrap gap-2">
-          {viewModes.map((v) => (
-            <Button key={v} variant={viewMode === v ? "default" : "outline"} size="sm" onClick={() => setViewMode(v)}>{v}</Button>
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {timeFilters.map((t) => (
-            <Button key={t} variant={timeFilter === t ? "default" : "outline"} size="sm" onClick={() => setTimeFilter(t)}>{t}</Button>
-          ))}
-        </div>
-      </div>
-
-      {/* Chart type selector */}
       <div className="flex gap-2">
-        {chartTypes.map((c) => (
-          <Button key={c} variant={chartType === c ? "default" : "outline"} size="sm" onClick={() => setChartType(c)}>{c}</Button>
+        {viewModes.map((v) => (
+          <Button
+            key={v}
+            variant={viewMode === v ? "default" : "outline"}
+            size="sm"
+            onClick={() => setViewMode(v)}
+          >
+            {v}
+          </Button>
         ))}
       </div>
 
       {/* Chart */}
       <div className="glass-card rounded-xl p-6">
         <h3 className="text-lg font-semibold mb-4">
-          {viewMode === "By City" ? "Hiring Trends by City" : "Hiring Trends by Industry"}
+          {viewMode === "By City" ? "Jobs by City" : "Jobs by Category"}
         </h3>
-        {renderChart()}
+        {loading && (
+          <div className="text-sm text-muted-foreground">Loading hiring analytics...</div>
+        )}
+        {error && !loading && (
+          <div className="text-sm text-destructive">Failed to load analytics: {error}</div>
+        )}
+        {!loading && !error && viewMode === "By City" && cities.length > 0 && (
+          <div className="w-full overflow-x-auto" style={{ whiteSpace: "nowrap" }}>
+            <div style={{ minWidth: cityChartWidth, display: "inline-block" }}>
+              <BarChart width={cityChartWidth} height={400} data={cities} barCategoryGap={30}>
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                <XAxis
+                  dataKey="city"
+                  stroke="hsl(var(--muted-foreground))"
+                  fontSize={12}
+                  tick={{ angle: 0, textAnchor: "middle" }}
+                  interval={0}
+                  tickFormatter={(value: string | number) =>
+                    typeof value === "string" ? value.split(" ")[0] : value
+                  }
+                />
+                <YAxis stroke="hsl(var(--muted-foreground))" fontSize={12} />
+                <Tooltip content={renderCityTooltip} />
+                <Bar dataKey="count" fill={COLORS[0]} radius={[4, 4, 0, 0]} barSize={40} />
+              </BarChart>
+            </div>
+          </div>
+        )}
+        {!loading && !error && viewMode === "By Category" && categories.length > 0 && (
+          <ResponsiveContainer width="100%" height={400}>
+            <PieChart>
+              <Pie
+                data={categories.map((c, i) => ({
+                  name: c.jobCategory,
+                  value: c.count,
+                  fill: COLORS[i % COLORS.length],
+                }))}
+                dataKey="value"
+                nameKey="name"
+                cx="50%"
+                cy="50%"
+                outerRadius={150}
+                label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+              >
+                {categories.map((_, i) => (
+                  <Cell key={i} fill={COLORS[i % COLORS.length]} />
+                ))}
+              </Pie>
+              <Tooltip
+                contentStyle={{
+                  background: "hsl(var(--card))",
+                  border: "1px solid hsl(var(--border))",
+                  borderRadius: "8px",
+                  color: "hsl(var(--foreground))",
+                }}
+                labelStyle={{ color: "hsl(var(--foreground))" }}
+                itemStyle={{ color: "hsl(var(--foreground))" }}
+              />
+              <Legend />
+            </PieChart>
+          </ResponsiveContainer>
+        )}
+        {!loading && !error && cities.length === 0 && categories.length === 0 && (
+          <div className="text-sm text-muted-foreground">
+            No hiring analytics available yet. Run the job scraper to populate data.
+          </div>
+        )}
       </div>
 
       {/* Summary cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {[
-          { label: "Total Jobs", value: "45,200", change: "+12.3%" },
-          { label: "Active Cities", value: "17", change: "+3" },
-          { label: "Top Industry", value: "IT", change: "+18%" },
-          { label: "Avg Growth", value: "8.5%", change: "+2.1%" },
-        ].map((stat, i) => (
-          <div key={i} className="glass-card-hover rounded-xl p-4">
-            <div className="text-sm text-muted-foreground">{stat.label}</div>
-            <div className="text-2xl font-bold mt-1">{stat.value}</div>
-            <div className="text-xs text-success mt-1">{stat.change}</div>
+        <div className="glass-card-hover rounded-xl p-4">
+          <div className="text-sm text-muted-foreground">Total Jobs (all sectors)</div>
+          <div className="text-2xl font-bold mt-1">
+            {totalJobs ? totalJobs.toLocaleString() : "—"}
           </div>
-        ))}
+        </div>
+        <div className="glass-card-hover rounded-xl p-4">
+          <div className="text-sm text-muted-foreground">Active Cities</div>
+          <div className="text-2xl font-bold mt-1">
+            {activeCities ? activeCities.toLocaleString() : "—"}
+          </div>
+        </div>
+        <div className="glass-card-hover rounded-xl p-4">
+          <div className="text-sm text-muted-foreground">Top Category</div>
+          <div className="text-2xl font-bold mt-1">{topCategory}</div>
+        </div>
+        <div className="glass-card-hover rounded-xl p-4">
+          <div className="text-sm text-muted-foreground">Cities with Data</div>
+          <div className="text-2xl font-bold mt-1">
+            {cities.length ? cities.length.toLocaleString() : "—"}
+          </div>
+        </div>
       </div>
     </motion.div>
   );

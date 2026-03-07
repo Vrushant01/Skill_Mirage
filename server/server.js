@@ -47,11 +47,15 @@ connectDB();
 const authRoutes = require("./routes/authRoutes");
 const profileRoutes = require("./routes/profileRoutes");
 const analysisRoutes = require("./routes/analysisRoutes");
+const analyticsRoutes = require("./routes/analyticsRoutes");
 const chatbotRoutes = require("./routes/chatbotRoutes");
+const recommendationsRoutes = require("./routes/recommendationsRoutes");
 
 app.use("/api/auth", authRoutes);
 app.use("/api/profile", profileRoutes);
 app.use("/api", analysisRoutes); // /api/analyze, /api/reports, /api/search
+app.use("/api/analytics", analyticsRoutes);
+app.use("/api/recommendations", recommendationsRoutes);
 // Support both /api/chatbot and /api/chat for compatibility
 app.use("/api/chatbot", chatbotRoutes);
 app.use("/api/chat", chatbotRoutes);

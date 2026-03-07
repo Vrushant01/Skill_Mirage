@@ -7,8 +7,9 @@ const userSchema = new mongoose.Schema(
     email: { type: String, required: true, trim: true, unique: true, lowercase: true },
     password: { type: String }, // optional when using Google OAuth
     googleId: { type: String },
-    otp: { type: String },
+    otp: { type: String }, // hashed OTP for password reset
     otpExpiry: { type: Date },
+    otpSentAt: { type: Date }, // for 60s resend cooldown
   },
   {
     timestamps: { createdAt: "createdAt", updatedAt: "updatedAt" },

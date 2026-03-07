@@ -4,7 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Eye, EyeOff, Zap, ArrowRight } from "lucide-react";
+import { Eye, EyeOff, ArrowRight } from "lucide-react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 
@@ -57,8 +57,8 @@ const RegisterPage: React.FC = () => {
           className="relative z-10 text-center max-w-md"
         >
           <div className="flex items-center justify-center gap-3 mb-8">
-            <div className="w-12 h-12 rounded-xl bg-primary/20 flex items-center justify-center shadow-glow">
-              <Zap className="w-7 h-7 text-primary" />
+            <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center shadow-glow overflow-hidden">
+              <img src="/logo.png" alt="Skills Mirage logo" className="w-10 h-10 object-contain" />
             </div>
             <h1 className="text-3xl font-bold text-sidebar-foreground">Skills Mirage</h1>
           </div>
@@ -79,7 +79,9 @@ const RegisterPage: React.FC = () => {
           className="w-full max-w-md"
         >
           <div className="lg:hidden flex items-center gap-2 mb-8">
-            <Zap className="w-6 h-6 text-primary" />
+            <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center overflow-hidden">
+              <img src="/logo.png" alt="Skills Mirage logo" className="w-7 h-7 object-contain" />
+            </div>
             <span className="text-xl font-bold">Skills Mirage</span>
           </div>
 

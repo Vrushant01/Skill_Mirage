@@ -2,15 +2,26 @@ import React, { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { motion } from "framer-motion";
-import { ShieldAlert, ArrowRight, BookOpen, TrendingUp, ArrowLeft } from "lucide-react";
+import { ShieldAlert, ArrowRight, BookOpen, TrendingUp, ArrowLeft, Briefcase, Shield, Wrench, CheckCircle2, Circle, ExternalLink } from "lucide-react";
 import { authorizedFetch } from "@/lib/api";
+
+interface SaferCareerOption {
+  title: string;
+  growth?: number;
+  jobDemand?: number;
+  riskScore?: number;
+  riskLevel?: string;
+  topSkills?: string[];
+}
 
 interface BackendAnalysis {
   reportId?: string;
   jobTitle: string;
   city: string;
   riskScore: number;
-  saferCareerOptions?: string[];
+  riskLevel?: string;
+  userSkills?: string[];
+  saferCareerOptions?: (string | SaferCareerOption)[];
   reskillingPath?: string[];
   suggestedCareer?: string;
 }
@@ -18,7 +29,10 @@ interface BackendAnalysis {
 interface UiCareer {
   title: string;
   growth: string;
-  avgSalary: string;
+  jobDemand?: number;
+  riskScore?: number;
+  riskLevel?: string;
+  topSkills?: string[];
 }
 
 interface UiReskillStep {
@@ -26,6 +40,19 @@ interface UiReskillStep {
   topic: string;
   description: string;
   platform: string;
+}
+
+interface RoadmapCourse {
+  title: string;
+  provider: string;
+  link: string;
+}
+
+interface RoadmapStep {
+  step: number;
+  skill: string;
+  completed: boolean;
+  course: RoadmapCourse;
 }
 
 interface UiResult {
@@ -46,6 +73,10 @@ const ResultsPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [result, setResult] = useState<UiResult | null>(null);
+  const [analysisRaw, setAnalysisRaw] = useState<BackendAnalysis | null>(null);
+  const [selectedCareer, setSelectedCareer] = useState<string>("");
+  const [roadmap, setRoadmap] = useState<RoadmapStep[] | null>(null);
+  const [roadmapLoading, setRoadmapLoading] = useState(false);
 
   useEffect(() => {
     const fromState = (location.state as any)?.analysis as BackendAnalysis | undefined;
@@ -61,11 +92,27 @@ const ResultsPage: React.FC = () => {
         "Adding more analytical, technical, and AI-augmented skills can significantly reduce this risk.",
       ];
 
-      const saferCareers: UiCareer[] = (data.saferCareerOptions || []).map((title) => ({
-        title,
-        growth: "+20%",
-        avgSalary: "—",
-      }));
+  const saferCareers: UiCareer[] = (data.saferCareerOptions || []).map((opt) => {
+    if (typeof opt === "object" && opt !== null && "title" in opt) {
+      const o = opt as SaferCareerOption;
+      return {
+        title: o.title,
+        growth: o.growth != null ? `+${o.growth}%` : "—",
+        jobDemand: o.jobDemand,
+        riskScore: o.riskScore,
+        riskLevel: o.riskLevel,
+        topSkills: o.topSkills,
+      };
+    }
+    return {
+      title: String(opt),
+      growth: "—",
+      jobDemand: undefined,
+      riskScore: undefined,
+      riskLevel: undefined,
+      topSkills: undefined,
+    };
+  });
 
       const reskillPath: UiReskillStep[] = (data.reskillingPath || []).map((item, idx) => ({
         week: `Step ${idx + 1}`,
@@ -86,8 +133,7 @@ const ResultsPage: React.FC = () => {
       if (saferCareers.length === 0) {
         saferCareers.push({
           title: data.suggestedCareer || "AI-augmented version of your current role",
-          growth: "+18%",
-          avgSalary: "—",
+          growth: "—",
         });
       }
 
@@ -107,16 +153,17 @@ const ResultsPage: React.FC = () => {
           const latest = reportId
             ? reports.find((r: any) => r._id === reportId) || reports[0]
             : reports[0];
-          setResult(
-            toUi({
-              jobTitle: latest.jobTitle,
-              city: latest.city,
-              riskScore: latest.riskScore,
-              saferCareerOptions: [], // not stored separately
-              reskillingPath: latest.reskillingPath || [],
-              suggestedCareer: latest.suggestedCareer,
-            })
-          );
+          const raw: BackendAnalysis = {
+            jobTitle: latest.jobTitle,
+            city: latest.city,
+            riskScore: latest.riskScore,
+            saferCareerOptions: [], // not stored separately
+            reskillingPath: latest.reskillingPath || [],
+            suggestedCareer: latest.suggestedCareer,
+            userSkills: [],
+          };
+          setAnalysisRaw(raw);
+          setResult(toUi(raw));
         }
       } catch {
         // ignore – page will show nothing if it fails
@@ -124,11 +171,45 @@ const ResultsPage: React.FC = () => {
     };
 
     if (fromState) {
+      setAnalysisRaw(fromState);
       setResult(toUi(fromState));
     } else {
       loadFromBackend();
     }
   }, [location.state]);
+
+  useEffect(() => {
+    if (!result) return;
+    if (selectedCareer) return;
+    if (result.saferCareers.length > 0) {
+      setSelectedCareer(result.saferCareers[0].title);
+    }
+  }, [result, selectedCareer]);
+
+  useEffect(() => {
+    const run = async () => {
+      if (!analysisRaw) return;
+      if (!selectedCareer) return;
+
+      setRoadmapLoading(true);
+      try {
+        const data = await authorizedFetch("/api/reskilling-roadmap", {
+          method: "POST",
+          body: JSON.stringify({
+            targetCareer: selectedCareer,
+            userSkills: analysisRaw.userSkills || [],
+            city: analysisRaw.city,
+          }),
+        });
+        setRoadmap(Array.isArray((data as any)?.roadmap) ? (data as any).roadmap : []);
+      } catch {
+        setRoadmap([]);
+      } finally {
+        setRoadmapLoading(false);
+      }
+    };
+    run();
+  }, [analysisRaw, selectedCareer]);
 
   if (!result) {
     return (
@@ -197,20 +278,55 @@ const ResultsPage: React.FC = () => {
           <TrendingUp className="w-5 h-5 text-success" />
           <h3 className="text-lg font-semibold">Safer Career Options</h3>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {result.saferCareers.map((career, i) => (
             <motion.div
               key={career.title}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.1 }}
-              className="p-4 rounded-lg border border-border hover:border-primary/30 transition-colors"
+              onClick={() => setSelectedCareer(career.title)}
+              className={`p-4 rounded-lg border transition-colors space-y-3 cursor-pointer ${
+                selectedCareer === career.title
+                  ? "border-primary/60 bg-primary/5"
+                  : "border-border hover:border-primary/30"
+              }`}
             >
-              <div className="font-medium">{career.title}</div>
-              <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground">
-                <span className="text-success font-semibold">{career.growth}</span>
-                <span>{career.avgSalary}</span>
+              <div className="font-semibold text-base">{career.title}</div>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                {career.growth && career.growth !== "—" && (
+                  <span className="flex items-center gap-1 text-success font-medium">
+                    <TrendingUp className="w-3.5 h-3.5" /> Growth {career.growth}
+                  </span>
+                )}
+                {career.jobDemand != null && (
+                  <span className="flex items-center gap-1">
+                    <Briefcase className="w-3.5 h-3.5" /> {career.jobDemand} jobs
+                  </span>
+                )}
+                {career.riskScore != null && (
+                  <span className={`flex items-center gap-1 font-medium ${getRiskColor(career.riskLevel || "")}`}>
+                    <Shield className="w-3.5 h-3.5" /> Risk {career.riskScore} ({career.riskLevel || "—"})
+                  </span>
+                )}
               </div>
+              {career.topSkills && career.topSkills.length > 0 && (
+                <div className="pt-2 border-t border-border/60">
+                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-1.5">
+                    <Wrench className="w-3.5 h-3.5" /> Top skills
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {career.topSkills.slice(0, 5).map((skill) => (
+                      <span
+                        key={skill}
+                        className="px-2 py-0.5 rounded-md bg-primary/10 text-primary text-xs font-medium"
+                      >
+                        {skill}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </motion.div>
           ))}
         </div>
@@ -220,34 +336,67 @@ const ResultsPage: React.FC = () => {
       <div className="glass-card rounded-xl p-6">
         <div className="flex items-center gap-2 mb-6">
           <BookOpen className="w-5 h-5 text-primary" />
-          <h3 className="text-lg font-semibold">Reskilling Path</h3>
+          <div>
+            <h3 className="text-lg font-semibold">Reskilling Roadmap</h3>
+            {selectedCareer && (
+              <div className="text-xs text-muted-foreground mt-0.5">
+                Target: <span className="font-medium text-foreground">{selectedCareer}</span>
+              </div>
+            )}
+          </div>
         </div>
-        <div className="space-y-4">
-          {result.reskillPath.map((step, i) => (
-            <motion.div
-              key={step.week}
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: i * 0.15 }}
-              className="flex gap-4"
-            >
-              <div className="flex flex-col items-center">
-                <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-sm font-bold text-primary flex-shrink-0">
-                  {i + 1}
+        {roadmapLoading && (
+          <div className="text-sm text-muted-foreground">Building your personalized roadmap…</div>
+        )}
+
+        {!roadmapLoading && roadmap && roadmap.length > 0 && (
+          <div className="space-y-3">
+            {roadmap.map((step) => (
+              <div key={`${step.step}-${step.skill}`} className="flex gap-3 p-3 rounded-lg border border-border/70">
+                <div className="pt-0.5">
+                  {step.completed ? (
+                    <CheckCircle2 className="w-5 h-5 text-success" />
+                  ) : (
+                    <Circle className="w-5 h-5 text-muted-foreground" />
+                  )}
                 </div>
-                {i < result.reskillPath.length - 1 && <div className="w-px flex-1 bg-border mt-2" />}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="font-medium truncate">
+                      Step {step.step}: {step.skill}
+                    </div>
+                    <span
+                      className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                        step.completed ? "bg-success/10 text-success" : "bg-muted text-muted-foreground"
+                      }`}
+                    >
+                      {step.completed ? "Completed" : "To learn"}
+                    </span>
+                  </div>
+
+                  <div className="mt-2 text-sm text-muted-foreground">
+                    <span className="font-medium text-foreground">{step.course.provider}</span>{" "}
+                    — {step.course.title}
+                  </div>
+                  <a
+                    href={step.course.link}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 mt-1 text-sm text-primary hover:underline"
+                  >
+                    Open course <ExternalLink className="w-4 h-4" />
+                  </a>
+                </div>
               </div>
-              <div className="pb-6">
-                <div className="text-xs font-semibold text-primary mb-1">{step.week}</div>
-                <div className="font-medium">{step.topic}</div>
-                <div className="text-sm text-muted-foreground mt-1">{step.description}</div>
-                <span className="inline-block mt-2 text-xs px-2 py-0.5 rounded-full bg-accent/10 text-accent font-medium">
-                  {step.platform}
-                </span>
-              </div>
-            </motion.div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
+
+        {!roadmapLoading && roadmap && roadmap.length === 0 && (
+          <div className="text-sm text-muted-foreground">
+            Couldn’t generate a roadmap right now. Please try another target career.
+          </div>
+        )}
       </div>
 
       <div className="flex gap-3">

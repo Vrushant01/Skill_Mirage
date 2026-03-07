@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useState, useCallback } from "react";
-import { API_BASE_URL } from "@/lib/api";
+import React, { createContext, useContext, useState, useCallback, useEffect } from "react";
+import { API_BASE_URL, authorizedFetch } from "@/lib/api";
 
 interface User {
   fullName: string;
@@ -50,6 +50,39 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem("skillsmirage_theme", theme);
   }, [theme]);
 
+  const updateProfile = useCallback((data: Partial<User>) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, ...data };
+      localStorage.setItem("skillsmirage_user", JSON.stringify(updated));
+      return updated;
+    });
+  }, []);
+
+  const hydrateProfile = useCallback(async () => {
+    try {
+      const profile = await authorizedFetch("/api/profile");
+      if (!profile) return;
+
+      updateProfile({
+        avatar: profile.profilePicture || "",
+        city: profile.city || "",
+        jobTitle: profile.currentJobTitle || "",
+        experience: profile.experience || "",
+        skills: Array.isArray(profile.skills) ? profile.skills : [],
+      });
+    } catch {
+      // ignore; profile will stay as-is
+    }
+  }, [updateProfile]);
+
+  useEffect(() => {
+    // If user+token exist (e.g. refresh), ensure we have latest profilePicture for header avatar.
+    const token = localStorage.getItem("skillsmirage_token");
+    if (!user || !token) return;
+    hydrateProfile();
+  }, [user, hydrateProfile]);
+
   const login = useCallback(async (_email: string, _password: string) => {
     const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
       method: "POST",
@@ -81,7 +114,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (data.token) {
       localStorage.setItem("skillsmirage_token", data.token);
     }
-  }, []);
+    await hydrateProfile();
+  }, [hydrateProfile]);
 
   const register = useCallback(async (data: { fullName: string; username: string; email: string; password: string }) => {
     const res = await fetch(`${API_BASE_URL}/api/auth/register`, {
@@ -114,7 +148,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (body.token) {
       localStorage.setItem("skillsmirage_token", body.token);
     }
-  }, []);
+    await hydrateProfile();
+  }, [hydrateProfile]);
 
   const loginWithGoogle = useCallback(async (credential: string) => {
     const res = await fetch(`${API_BASE_URL}/api/auth/google`, {
@@ -147,21 +182,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (data.token) {
       localStorage.setItem("skillsmirage_token", data.token);
     }
-  }, []);
+    await hydrateProfile();
+  }, [hydrateProfile]);
 
   const logout = useCallback(() => {
     setUser(null);
     localStorage.removeItem("skillsmirage_user");
     localStorage.removeItem("skillsmirage_token");
-  }, []);
-
-  const updateProfile = useCallback((data: Partial<User>) => {
-    setUser((prev) => {
-      if (!prev) return prev;
-      const updated = { ...prev, ...data };
-      localStorage.setItem("skillsmirage_user", JSON.stringify(updated));
-      return updated;
-    });
   }, []);
 
   const toggleTheme = useCallback(() => {

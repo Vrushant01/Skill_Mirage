@@ -5,19 +5,28 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "nodemon server.js"
+    "dev": "nodemon server.js",
+    "scrape:jobs": "node scripts/runJobScraper.js",
+    "dataset:import": "node scripts/importKaggleJobs.js",
+    "dataset:filter-india": "node scripts/filterIndianJobsCsv.js",
+    "dataset:clean-nonindia": "node scripts/cleanupNonIndianJobs.js",
+    "skills:extract": "node scripts/runSkillExtractor.js"
   },
   "dependencies": {
+    "axios": "^1.13.6",
     "bcryptjs": "^2.4.3",
+    "cheerio": "^1.2.0",
     "cors": "^2.8.5",
+    "csv-parser": "^3.2.0",
     "dotenv": "^16.6.1",
     "express": "^4.21.2",
-    "multer": "^1.4.5-lts.1",
     "google-auth-library": "^10.6.1",
     "groq-sdk": "^0.37.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.9.3",
-    "nodemailer": "^8.0.1"
+    "multer": "^1.4.5-lts.1",
+    "nodemailer": "^8.0.1",
+    "puppeteer": "^24.38.0"
   },
   "devDependencies": {
     "nodemon": "^3.1.9"

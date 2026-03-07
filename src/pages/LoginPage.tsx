@@ -1,13 +1,33 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Eye, EyeOff, Zap, ArrowRight, Chrome } from "lucide-react";
+import { Eye, EyeOff, ArrowRight, Chrome } from "lucide-react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { GoogleLogin } from "@react-oauth/google";
+import { API_BASE_URL } from "@/lib/api";
+
+type PlatformStats = {
+  totalJobs: number;
+  skillsTracked: number;
+  accuracy: number;
+};
+
+const formatCount = (value: number): string => {
+  if (!Number.isFinite(value)) return "0";
+  if (value >= 1_000_000) {
+    const v = (value / 1_000_000).toFixed(1).replace(/\.0$/, "");
+    return `${v}M+`;
+  }
+  if (value >= 1_000) {
+    const v = (value / 1_000).toFixed(1).replace(/\.0$/, "");
+    return `${v}K+`;
+  }
+  return value.toLocaleString();
+};
 
 const LoginPage: React.FC = () => {
   const { login, loginWithGoogle } = useAuth();
@@ -16,6 +36,12 @@ const LoginPage: React.FC = () => {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [stats, setStats] = useState<PlatformStats>({
+    totalJobs: 0,
+    skillsTracked: 0,
+    accuracy: 0,
+  });
+  const [statsLoading, setStatsLoading] = useState(true);
 
   const googleLoginRef = useRef<HTMLDivElement | null>(null);
 
@@ -25,6 +51,42 @@ const LoginPage: React.FC = () => {
     const nativeButton = root.querySelector("div[role='button'], button") as HTMLElement | null;
     nativeButton?.click();
   };
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadStats = async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/analytics/platform-stats`);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          // eslint-disable-next-line no-console
+          console.error("[landing-stats] Failed to load platform stats:", data?.message);
+          return;
+        }
+        if (!cancelled) {
+          setStats({
+            totalJobs: Number(data.totalJobs) || 0,
+            skillsTracked: Number(data.skillsTracked) || 0,
+            accuracy: Number(data.accuracy) || 0,
+          });
+        }
+      } catch (err: any) {
+        // eslint-disable-next-line no-console
+        console.error("[landing-stats] Error loading platform stats:", err?.message || err);
+      } finally {
+        if (!cancelled) {
+          setStatsLoading(false);
+        }
+      }
+    };
+
+    loadStats();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,8 +121,8 @@ const LoginPage: React.FC = () => {
           className="relative z-10 text-center max-w-md"
         >
           <div className="flex items-center justify-center gap-3 mb-8">
-            <div className="w-12 h-12 rounded-xl bg-primary/20 flex items-center justify-center shadow-glow">
-              <Zap className="w-7 h-7 text-primary" />
+            <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center shadow-glow overflow-hidden">
+              <img src="/logo.png" alt="Skills Mirage logo" className="w-10 h-10 object-contain" />
             </div>
             <h1 className="text-3xl font-bold text-sidebar-foreground">Skills Mirage</h1>
           </div>
@@ -71,14 +133,23 @@ const LoginPage: React.FC = () => {
             Understand your AI automation risk and discover future-proof skills using job market intelligence.
           </p>
           <div className="mt-12 grid grid-cols-3 gap-4">
-            {["12K+", "500+", "95%"].map((stat, i) => (
-              <div key={i} className="glass-card rounded-xl p-4 bg-sidebar-accent/50 border-sidebar-border">
-                <div className="text-2xl font-bold text-primary">{stat}</div>
-                <div className="text-xs text-sidebar-foreground/50 mt-1">
-                  {["Jobs Analyzed", "Skills Tracked", "Accuracy"][i]}
+            {["Jobs Analyzed", "Skills Tracked", "Accuracy"].map((label, i) => {
+              const values: (string | number)[] = [
+                stats.totalJobs ? formatCount(stats.totalJobs) : statsLoading ? "…" : "0",
+                stats.skillsTracked ? formatCount(stats.skillsTracked) : statsLoading ? "…" : "0",
+                stats.accuracy ? `${stats.accuracy}%` : statsLoading ? "…" : "—",
+              ];
+
+              return (
+                <div
+                  key={label}
+                  className="glass-card rounded-xl p-4 bg-sidebar-accent/50 border-sidebar-border"
+                >
+                  <div className="text-2xl font-bold text-primary">{values[i]}</div>
+                  <div className="text-xs text-sidebar-foreground/50 mt-1">{label}</div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </motion.div>
       </div>
@@ -92,7 +163,9 @@ const LoginPage: React.FC = () => {
           className="w-full max-w-md"
         >
           <div className="lg:hidden flex items-center gap-2 mb-8">
-            <Zap className="w-6 h-6 text-primary" />
+            <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center overflow-hidden">
+              <img src="/logo.png" alt="Skills Mirage logo" className="w-7 h-7 object-contain" />
+            </div>
             <span className="text-xl font-bold">Skills Mirage</span>
           </div>
 

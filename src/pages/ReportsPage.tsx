@@ -32,10 +32,14 @@ const ReportsPage: React.FC = () => {
     loadReports();
   }, []);
 
-  const handleDelete = (id: string) => {
-    // Local-only delete; backend delete API not implemented
-    setReports((p) => p.filter((r) => r._id !== id));
-    toast.success("Report removed from view");
+  const handleDelete = async (id: string) => {
+    try {
+      await authorizedFetch(`/api/reports/${id}`, { method: "DELETE" });
+      setReports((p) => p.filter((r) => r._id !== id));
+      toast.success("Report deleted successfully");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to delete report");
+    }
   };
 
   const getRiskLevel = (score: number) => {

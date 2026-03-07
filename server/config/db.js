@@ -1,4 +1,8 @@
+const dns = require("node:dns");
 const mongoose = require("mongoose");
+
+// Fix querySrv ECONNREFUSED on Windows / restricted networks (Node.js DNS resolver issue)
+dns.setServers(["8.8.8.8", "1.1.1.1"]);
 
 const connectDB = async () => {
   try {

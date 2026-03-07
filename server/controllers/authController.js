@@ -3,6 +3,7 @@ const jwt = require("jsonwebtoken");
 const { OAuth2Client } = require("google-auth-library");
 const User = require("../models/User");
 const sendOTP = require("../utils/sendOTP");
+const { EmailConfigError, EmailSendError } = require("../utils/email");
 
 const generateToken = (userId) => {
   const secret = process.env.JWT_SECRET;
@@ -165,27 +166,55 @@ exports.googleLogin = async (req, res) => {
   }
 };
 
+const RESEND_OTP_COOLDOWN_MS = 60 * 1000; // 60 seconds
+const OTP_EXPIRY_MS = 5 * 60 * 1000; // 5 minutes
+
 // POST /api/auth/send-otp
 exports.sendOtp = async (req, res) => {
   try {
     const { email } = req.body;
-    if (!email) {
+    const normalizedEmail = (email || "").trim().toLowerCase();
+    if (!normalizedEmail) {
       return res.status(400).json({ message: "Email is required" });
     }
 
-    const user = await User.findOne({ email });
+    const user = await User.findOne({ email: normalizedEmail });
     if (!user) {
-      return res.status(404).json({ message: "User not found" });
+      return res.status(400).json({ message: "Email is not registered." });
     }
 
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    const expiry = new Date(Date.now() + 10 * 60 * 1000);
+    if (user.otpSentAt && Date.now() - user.otpSentAt.getTime() < RESEND_OTP_COOLDOWN_MS) {
+      return res.status(429).json({ message: "Please wait 60 seconds before resending OTP." });
+    }
 
-    user.otp = otp;
+    const otpPlain = Math.floor(100000 + Math.random() * 900000).toString();
+    const salt = await bcrypt.genSalt(10);
+    const otpHashed = await bcrypt.hash(otpPlain, salt);
+    const expiry = new Date(Date.now() + OTP_EXPIRY_MS);
+
+    user.otp = otpHashed;
     user.otpExpiry = expiry;
+    user.otpSentAt = new Date();
     await user.save();
 
-    await sendOTP(email, otp);
+    try {
+      // Always send to the user's registered email (dynamic, never hard-coded).
+      await sendOTP(user.email, otpPlain);
+    } catch (mailErr) {
+      // If email delivery fails, invalidate OTP so user doesn't get stuck.
+      user.otp = undefined;
+      user.otpExpiry = undefined;
+      user.otpSentAt = undefined;
+      await user.save().catch(() => {});
+
+      if (mailErr instanceof EmailConfigError) {
+        return res.status(500).json({ message: "Email service not configured." });
+      }
+      if (mailErr instanceof EmailSendError) {
+        return res.status(500).json({ message: "Failed to send OTP email. Please try again later." });
+      }
+      return res.status(500).json({ message: "Failed to send OTP email. Please try again later." });
+    }
 
     return res.json({ message: "OTP sent successfully" });
   } catch (err) {
@@ -198,19 +227,24 @@ exports.sendOtp = async (req, res) => {
 exports.verifyOtp = async (req, res) => {
   try {
     const { email, otp } = req.body;
-    if (!email || !otp) {
+    const normalizedEmail = (email || "").trim().toLowerCase();
+    if (!normalizedEmail || !otp) {
       return res.status(400).json({ message: "Email and OTP are required" });
     }
 
-    const user = await User.findOne({ email, otp });
-    if (!user || !user.otpExpiry || user.otpExpiry < new Date()) {
-      return res.status(400).json({ message: "Invalid or expired OTP" });
+    const user = await User.findOne({ email: normalizedEmail });
+    if (!user || !user.otp || !user.otpExpiry || user.otpExpiry < new Date()) {
+      return res.status(400).json({ message: "Invalid or expired OTP." });
+    }
+    const otpMatch = await bcrypt.compare(otp, user.otp);
+    if (!otpMatch) {
+      return res.status(400).json({ message: "Invalid or expired OTP." });
     }
 
     return res.json({ message: "OTP verified successfully" });
   } catch (err) {
     console.error("Verify OTP error:", err);
-    return res.status(500).json({ message: "Failed to verify OTP" });
+    return res.status(500).json({ message: "Invalid or expired OTP." });
   }
 };
 
@@ -218,13 +252,18 @@ exports.verifyOtp = async (req, res) => {
 exports.resetPassword = async (req, res) => {
   try {
     const { email, otp, newPassword } = req.body;
-    if (!email || !otp || !newPassword) {
+    const normalizedEmail = (email || "").trim().toLowerCase();
+    if (!normalizedEmail || !otp || !newPassword) {
       return res.status(400).json({ message: "Email, OTP and new password are required" });
     }
 
-    const user = await User.findOne({ email, otp });
-    if (!user || !user.otpExpiry || user.otpExpiry < new Date()) {
-      return res.status(400).json({ message: "Invalid or expired OTP" });
+    const user = await User.findOne({ email: normalizedEmail });
+    if (!user || !user.otp || !user.otpExpiry || user.otpExpiry < new Date()) {
+      return res.status(400).json({ message: "Invalid or expired OTP." });
+    }
+    const otpMatch = await bcrypt.compare(otp, user.otp);
+    if (!otpMatch) {
+      return res.status(400).json({ message: "Invalid or expired OTP." });
     }
 
     const salt = await bcrypt.genSalt(10);
@@ -232,9 +271,10 @@ exports.resetPassword = async (req, res) => {
     user.password = hashed;
     user.otp = undefined;
     user.otpExpiry = undefined;
+    user.otpSentAt = undefined;
     await user.save();
 
-    return res.json({ message: "Password reset successful" });
+    return res.json({ message: "Password successfully updated." });
   } catch (err) {
     console.error("Reset password error:", err);
     return res.status(500).json({ message: "Failed to reset password" });

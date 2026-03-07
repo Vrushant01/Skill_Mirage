@@ -1,4 +1,18 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000";
+const rawViteApiBase = import.meta.env.VITE_API_BASE_URL as string | undefined;
+const rawViteApiUrl = import.meta.env.VITE_API_URL as string | undefined;
+
+let resolvedBase = rawViteApiBase;
+
+// Support both VITE_API_BASE_URL (host only) and VITE_API_URL (may include /api)
+if (!resolvedBase && rawViteApiUrl) {
+  let cleaned = rawViteApiUrl.trim().replace(/\/+$/, "");
+  if (cleaned.toLowerCase().endsWith("/api")) {
+    cleaned = cleaned.slice(0, -4);
+  }
+  resolvedBase = cleaned;
+}
+
+const API_BASE_URL = resolvedBase || "http://localhost:5000";
 
 const getToken = () => {
   try {

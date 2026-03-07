@@ -8,7 +8,6 @@ import {
   FileText,
   History,
   LogOut,
-  Zap,
   Moon,
   Sun,
   Menu,
@@ -38,8 +37,8 @@ const DashboardLayout: React.FC = () => {
       <aside className="hidden lg:flex w-64 flex-col sidebar-gradient border-r border-sidebar-border fixed inset-y-0 left-0 z-30">
         <div className="p-6 border-b border-sidebar-border">
           <Link to="/dashboard" className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-primary/20 flex items-center justify-center shadow-glow">
-              <Zap className="w-5 h-5 text-primary" />
+            <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shadow-glow overflow-hidden">
+              <img src="/logo.png" alt="Skills Mirage logo" className="w-8 h-8 object-contain" />
             </div>
             <span className="text-lg font-bold text-sidebar-foreground">Skills Mirage</span>
           </Link>
@@ -115,7 +114,9 @@ const DashboardLayout: React.FC = () => {
             <motion.aside initial={{ x: -280 }} animate={{ x: 0 }} exit={{ x: -280 }} transition={{ type: "spring", damping: 25 }} className="fixed inset-y-0 left-0 w-64 sidebar-gradient border-r border-sidebar-border z-50 lg:hidden flex flex-col">
               <div className="p-6 flex items-center justify-between border-b border-sidebar-border">
                 <div className="flex items-center gap-3">
-                  <Zap className="w-5 h-5 text-primary" />
+                  <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center overflow-hidden">
+                    <img src="/logo.png" alt="Skills Mirage logo" className="w-7 h-7 object-contain" />
+                  </div>
                   <span className="text-lg font-bold text-sidebar-foreground">Skills Mirage</span>
                 </div>
                 <button onClick={() => setSidebarOpen(false)} className="text-sidebar-foreground"><X className="w-5 h-5" /></button>
@@ -155,7 +156,9 @@ const DashboardLayout: React.FC = () => {
             <Menu className="w-5 h-5" />
           </Button>
           <div className="flex items-center gap-2">
-            <Zap className="w-5 h-5 text-primary" />
+            <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center overflow-hidden">
+              <img src="/logo.png" alt="Skills Mirage logo" className="w-7 h-7 object-contain" />
+            </div>
             <span className="font-bold">Skills Mirage</span>
           </div>
           <div className="w-9" />
