@@ -4,6 +4,20 @@ const dotenv = require("dotenv");
 const path = require("path");
 const connectDB = require("./config/db");
 
+
+import cors from "cors";
+
+app.use(
+  cors({
+    origin: [
+      "http://localhost:5173",
+      "https://skills-mirage.vercel.app",
+      "https://skills-mirage-em78b1bly-dailydoseofmotivation69-6751s-projects.vercel.app"
+    ],
+    credentials: true
+  })
+);
+
 dotenv.config();
 
 if (!process.env.GROQ_API_KEY) {
